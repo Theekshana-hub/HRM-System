@@ -450,20 +450,8 @@
         <span class="menu-label">Registration Years</span>
       </a>
 
-      <a href="company-rules.php" class="menu-card">
-        <div class="menu-icon">
-          <svg viewBox="0 0 48 48" fill="none">
-            <rect x="14" y="8" width="20" height="28" rx="2" fill="#0d9488"/>
-            <rect x="18" y="14" width="12" height="2" fill="#99f6e4"/>
-            <rect x="18" y="20" width="12" height="2" fill="#99f6e4"/>
-            <rect x="18" y="26" width="8" height="2" fill="#99f6e4"/>
-            <path d="M28 32l4 8 4-8h-8z" fill="#f59e0b"/>
-          </svg>
-        </div>
-        <span class="menu-label">Company Rules</span>
-      </a>
-
-      <a href="#" class="menu-card" onclick="alert('Company Bank Account Details - coming soon')">
+   
+      <a href="company-bank-account.php" class="menu-card">
         <div class="menu-icon">
           <svg viewBox="0 0 48 48" fill="none">
             <rect x="8" y="18" width="32" height="20" rx="3" fill="#0d9488"/>
@@ -476,18 +464,7 @@
         <span class="menu-label">Company Bank Account Details</span>
       </a>
 
-      <a href="#" class="menu-card" onclick="alert('Carder Budgetting - coming soon')">
-        <div class="menu-icon">
-          <svg viewBox="0 0 48 48" fill="none">
-            <rect x="12" y="10" width="24" height="28" rx="2" fill="#0d9488"/>
-            <rect x="16" y="16" width="16" height="3" rx="1" fill="#99f6e4"/>
-            <rect x="16" y="22" width="12" height="3" rx="1" fill="#99f6e4"/>
-            <circle cx="32" cy="32" r="8" fill="#14b8a6"/>
-            <text x="28" y="36" font-size="10" fill="white" font-weight="bold">$</text>
-          </svg>
-        </div>
-        <span class="menu-label">Carder Budgetting</span>
-      </a>
+  
 
       <a href="#" class="menu-card" onclick="alert('Customer Registration - coming soon')">
         <div class="menu-icon">
@@ -501,19 +478,7 @@
         <span class="menu-label">Customer Registration</span>
       </a>
 
-      <a href="#" class="menu-card" onclick="alert('Company Location Registration - coming soon')">
-        <div class="menu-icon">
-          <svg viewBox="0 0 48 48" fill="none">
-            <rect x="12" y="16" width="24" height="22" rx="2" fill="#0d9488"/>
-            <rect x="16" y="20" width="6" height="5" rx="1" fill="#99f6e4"/>
-            <rect x="26" y="20" width="6" height="5" rx="1" fill="#99f6e4"/>
-            <rect x="16" y="28" width="6" height="5" rx="1" fill="#99f6e4"/>
-            <path d="M24 8l4 8h-8l4-8z" fill="#ef4444"/>
-            <circle cx="24" cy="10" r="3" fill="#fca5a5"/>
-          </svg>
-        </div>
-        <span class="menu-label">Company Location Registration</span>
-      </a>
+    
 
       <a href="#" class="menu-card" onclick="alert('Customer Location Registration - coming soon')">
         <div class="menu-icon">
@@ -528,16 +493,7 @@
         <span class="menu-label">Customer Location Registration</span>
       </a>
 
-      <a href="#" class="menu-card" onclick="alert('Create Grades - coming soon')">
-        <div class="menu-icon">
-          <svg viewBox="0 0 48 48" fill="none">
-            <circle cx="24" cy="24" r="14" fill="#0d9488"/>
-            <text x="17" y="30" font-size="16" font-weight="bold" fill="white">A+</text>
-          </svg>
-        </div>
-        <span class="menu-label">Create Grades</span>
-      </a>
-
+ 
       <a href="#" class="menu-card" onclick="alert('Lock Sites - coming soon')">
         <div class="menu-icon">
           <svg viewBox="0 0 48 48" fill="none">
