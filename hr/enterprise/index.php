@@ -466,7 +466,7 @@
 
   
 
-      <a href="#" class="menu-card" onclick="alert('Customer Registration - coming soon')">
+      <a href="customer-registration.php" class="menu-card">
         <div class="menu-icon">
           <svg viewBox="0 0 48 48" fill="none">
             <rect x="8" y="12" width="32" height="24" rx="3" fill="#0d9488"/>
