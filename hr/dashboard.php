@@ -550,7 +550,7 @@
       </div>
     </a>
 
-    <!-- 3. Attendance Management -->
+    
     <a href="attendance/index.php" class="module-card" >
       <div class="card-image">
         <svg viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
