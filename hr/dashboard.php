@@ -551,7 +551,7 @@
     </a>
 
     <!-- 3. Attendance Management -->
-    <a href="#" class="module-card" onclick="alert('Attendance Management module coming soon')">
+    <a href="attendance/index.php" class="module-card" >
       <div class="card-image">
         <svg viewBox="0 0 200 160" fill="none" xmlns="http://www.w3.org/2000/svg">
           <ellipse cx="100" cy="145" rx="70" ry="12" fill="#bfdbfe" opacity="0.4"/>
