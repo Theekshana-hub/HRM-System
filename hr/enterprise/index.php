@@ -494,16 +494,7 @@
       </a>
 
  
-      <a href="#" class="menu-card" onclick="alert('Lock Sites - coming soon')">
-        <div class="menu-icon">
-          <svg viewBox="0 0 48 48" fill="none">
-            <rect x="12" y="22" width="24" height="18" rx="3" fill="#0d9488"/>
-            <path d="M16 22v-6a8 8 0 0116 0v6" stroke="#14b8a6" stroke-width="3" fill="none"/>
-            <circle cx="24" cy="31" r="3" fill="#fbbf24"/>
-          </svg>
-        </div>
-        <span class="menu-label">Lock Sites</span>
-      </a>
+
 
     </div>
   </div>
