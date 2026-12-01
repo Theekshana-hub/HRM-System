@@ -480,7 +480,7 @@
 
     
 
-      <a href="#" class="menu-card" onclick="alert('Customer Location Registration - coming soon')">
+      <a href="customer-location-registration.php" class="menu-card" >
         <div class="menu-icon">
           <svg viewBox="0 0 48 48" fill="none">
             <circle cx="24" cy="18" r="10" fill="#0d9488"/>
