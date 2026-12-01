@@ -1,122 +1,200 @@
 <?php
 session_start();
-// Support both folder layouts: hr/attendance and root/attendance
-$db_ok = false;
+
 if (file_exists(__DIR__ . '/../../config/db.php')) {
     require_once __DIR__ . '/../../config/db.php';
     $conn = getDB();
-    $db_ok = true;
 } elseif (file_exists(__DIR__ . '/../config/db.php')) {
     require_once __DIR__ . '/../config/db.php';
     $conn = getDB();
-    $db_ok = true;
 } elseif (file_exists(__DIR__ . '/../db_connect.php')) {
     include __DIR__ . '/../db_connect.php';
-    $db_ok = isset($conn);
-}
-if (!$db_ok || !isset($conn)) {
-    die('Database connection not found. Expected config/db.php with getDB().');
+} else {
+    die('Database connection not found.');
 }
 
-$conn->query("CREATE TABLE IF NOT EXISTS unanalyzed_attendance (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    emp_no VARCHAR(50) DEFAULT NULL,
-    emp_name VARCHAR(150) DEFAULT NULL,
-    check_time DATETIME DEFAULT NULL,
-    location VARCHAR(150) DEFAULT NULL,
-    is_uploaded TINYINT(1) DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_emp (emp_no),
-    INDEX idx_check (check_time)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-
-// Seed sample data if empty (demo)
-$chk = $conn->query("SELECT COUNT(*) AS c FROM unanalyzed_attendance");
-$row = $chk ? $chk->fetch_assoc() : ['c' => 0];
-if ((int)$row['c'] === 0) {
-    $samples = [
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-03 07:53:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-03 17:15:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-06 08:03:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-06 17:05:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-09 08:02:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-09 12:25:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-09 16:30:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-09 17:05:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-17 08:05:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-17 09:19:00', 'Sipway Campus', 1],
-        ['91', 'H M Theekshana Nipun Jayawardhana', '2026-11-25 07:56:00', 'Sipway Campus', 1],
-    ];
-    $st = $conn->prepare("INSERT INTO unanalyzed_attendance (emp_no, emp_name, check_time, location, is_uploaded) VALUES (?,?,?,?,?)");
-    foreach ($samples as $s) {
-        $st->bind_param("ssssi", $s[0], $s[1], $s[2], $s[3], $s[4]);
-        $st->execute();
-    }
-    $st->close();
-}
-
-// Employee list for datalist
-$employees = [];
-$er = @$conn->query("SELECT emp_no, full_name, name_with_initials, first_name, last_name FROM employees ORDER BY emp_no LIMIT 500");
-if ($er) {
-    while ($e = $er->fetch_assoc()) {
+/* ---------- helpers ---------- */
+function emp_name_map($conn) {
+    $map = [];
+    $r = @$conn->query("SELECT emp_no, full_name, name_with_initials, first_name, last_name FROM employees");
+    if ($r) while ($e = $r->fetch_assoc()) {
         $name = $e['full_name'] ?: $e['name_with_initials'] ?: trim(($e['first_name'] ?? '') . ' ' . ($e['last_name'] ?? ''));
-        $employees[] = ['emp_no' => $e['emp_no'], 'label' => $e['emp_no'] . ' | ' . ($name ?: $e['emp_no'])];
+        $map[$e['emp_no']] = $name ?: $e['emp_no'];
     }
+    return $map;
 }
+
+function table_exists($conn, $name) {
+    $name = $conn->real_escape_string($name);
+    $r = @$conn->query("SHOW TABLES LIKE '$name'");
+    return $r && $r->num_rows > 0;
+}
+
+$names = emp_name_map($conn);
+
+// Employee list for filter
+$employees = [];
+foreach ($names as $no => $nm) {
+    $employees[] = ['emp_no' => $no, 'label' => $no . ' | ' . $nm];
+}
+// also from attendance tables if employees empty
 if (empty($employees)) {
-    $employees[] = ['emp_no' => '91', 'label' => '91 | H M Theekshana Nipun'];
+    $r = @$conn->query("SELECT DISTINCT emp_no FROM attendance_records ORDER BY emp_no LIMIT 200");
+    if ($r) while ($row = $r->fetch_assoc()) {
+        $employees[] = ['emp_no' => $row['emp_no'], 'label' => $row['emp_no']];
+    }
 }
 
-$employee = trim($_POST['employee'] ?? $_GET['employee'] ?? '');
+$employee  = trim($_POST['employee'] ?? $_GET['employee'] ?? '');
 $from_date = $_POST['from_date'] ?? $_GET['from_date'] ?? '';
-$to_date = $_POST['to_date'] ?? $_GET['to_date'] ?? '';
+$to_date   = $_POST['to_date'] ?? $_GET['to_date'] ?? '';
 $from_time = $_POST['from_time'] ?? '';
-$to_time = $_POST['to_time'] ?? '';
-$searched = ($_SERVER['REQUEST_METHOD'] === 'POST') || ($employee !== '' || $from_date !== '');
+$to_time   = $_POST['to_time'] ?? '';
+$searched  = ($_SERVER['REQUEST_METHOD'] === 'POST') || ($employee !== '' || $from_date !== '');
 
+$emp_no_filter = $employee;
+if (preg_match('/^(\S+)\s*\|/', $employee, $m)) $emp_no_filter = $m[1];
+
+/**
+ * Build unified punch rows from:
+ *  1) unanalyzed_attendance (if table exists)
+ *  2) manual_attendance (check in/out + break as separate punches)
+ *  3) attendance_records (in_time / out_time on att_date)
+ */
 $results = [];
+
 if ($searched) {
-    $sql = "SELECT * FROM unanalyzed_attendance WHERE 1=1";
-    $params = []; $types = '';
+    // ---- 1) unanalyzed_attendance ----
+    if (table_exists($conn, 'unanalyzed_attendance')) {
+        $sql = "SELECT emp_no, emp_name, check_time, location, is_uploaded FROM unanalyzed_attendance WHERE 1=1";
+        $params = []; $types = '';
+        if ($emp_no_filter !== '') {
+            $sql .= " AND emp_no = ?";
+            $params[] = $emp_no_filter; $types .= 's';
+        }
+        if ($from_date !== '') { $sql .= " AND DATE(check_time) >= ?"; $params[] = $from_date; $types .= 's'; }
+        if ($to_date !== '')   { $sql .= " AND DATE(check_time) <= ?"; $params[] = $to_date; $types .= 's'; }
+        if ($from_time !== '') { $sql .= " AND TIME(check_time) >= ?"; $params[] = strlen($from_time)==5 ? $from_time.':00' : $from_time; $types .= 's'; }
+        if ($to_time !== '')   { $sql .= " AND TIME(check_time) <= ?"; $params[] = strlen($to_time)==5 ? $to_time.':00' : $to_time; $types .= 's'; }
+        $st = $conn->prepare($sql);
+        if ($params) $st->bind_param($types, ...$params);
+        $st->execute();
+        $res = $st->get_result();
+        while ($r = $res->fetch_assoc()) {
+            $results[] = [
+                'emp_no' => $r['emp_no'],
+                'emp_name' => $r['emp_name'] ?: ($names[$r['emp_no']] ?? $r['emp_no']),
+                'check_time' => $r['check_time'],
+                'location' => $r['location'] ?? '',
+                'is_uploaded' => !empty($r['is_uploaded']) ? 'True' : 'False',
+                'source' => 'unanalyzed',
+            ];
+        }
+        $st->close();
+    }
 
-    if ($employee !== '') {
-        // accept "91 | Name" or just "91"
-        $emp_no = $employee;
-        if (preg_match('/^(\S+)\s*\|/', $employee, $m)) $emp_no = $m[1];
-        $sql .= " AND (emp_no = ? OR emp_name LIKE ? OR CONCAT(emp_no,' | ',emp_name) LIKE ?)";
-        $like = '%' . $employee . '%';
-        $params[] = $emp_no; $params[] = $like; $params[] = $like;
-        $types .= 'sss';
+    // ---- 2) manual_attendance → expand punches ----
+    if (table_exists($conn, 'manual_attendance')) {
+        $sql = "SELECT * FROM manual_attendance WHERE 1=1";
+        $params = []; $types = '';
+        if ($emp_no_filter !== '') {
+            $sql .= " AND emp_no = ?";
+            $params[] = $emp_no_filter; $types .= 's';
+        }
+        // date filter on any of the date columns
+        if ($from_date !== '') {
+            $sql .= " AND (
+                (check_in_date IS NOT NULL AND check_in_date >= ?) OR
+                (check_out_date IS NOT NULL AND check_out_date >= ?) OR
+                (break_in_date IS NOT NULL AND break_in_date >= ?) OR
+                (break_out_date IS NOT NULL AND break_out_date >= ?)
+            )";
+            $params = array_merge($params, [$from_date, $from_date, $from_date, $from_date]);
+            $types .= 'ssss';
+        }
+        if ($to_date !== '') {
+            $sql .= " AND (
+                (check_in_date IS NOT NULL AND check_in_date <= ?) OR
+                (check_out_date IS NOT NULL AND check_out_date <= ?) OR
+                (break_in_date IS NOT NULL AND break_in_date <= ?) OR
+                (break_out_date IS NOT NULL AND break_out_date <= ?)
+            )";
+            $params = array_merge($params, [$to_date, $to_date, $to_date, $to_date]);
+            $types .= 'ssss';
+        }
+        $st = $conn->prepare($sql);
+        if ($params) $st->bind_param($types, ...$params);
+        $st->execute();
+        $res = $st->get_result();
+        while ($r = $res->fetch_assoc()) {
+            $eno = $r['emp_no'];
+            $ename = $names[$eno] ?? $eno;
+            $pairs = [
+                ['date' => $r['check_in_date'] ?? null,  'time' => $r['check_in_time'] ?? null,  'loc' => 'Manual IN'],
+                ['date' => $r['check_out_date'] ?? null, 'time' => $r['check_out_time'] ?? null, 'loc' => 'Manual OUT'],
+                ['date' => $r['break_in_date'] ?? null,  'time' => $r['break_in_time'] ?? null,  'loc' => 'Break IN'],
+                ['date' => $r['break_out_date'] ?? null, 'time' => $r['break_out_time'] ?? null, 'loc' => 'Break OUT'],
+            ];
+            foreach ($pairs as $p) {
+                if (empty($p['date']) || empty($p['time'])) continue;
+                if ($from_date && $p['date'] < $from_date) continue;
+                if ($to_date && $p['date'] > $to_date) continue;
+                $t = $p['time'];
+                if ($from_time && $t < (strlen($from_time)==5 ? $from_time.':00' : $from_time)) continue;
+                if ($to_time && $t > (strlen($to_time)==5 ? $to_time.':00' : $to_time)) continue;
+                $results[] = [
+                    'emp_no' => $eno,
+                    'emp_name' => $ename,
+                    'check_time' => $p['date'] . ' ' . $t,
+                    'location' => $p['loc'],
+                    'is_uploaded' => 'True',
+                    'source' => 'manual',
+                ];
+            }
+        }
+        $st->close();
     }
-    if ($from_date !== '') {
-        $sql .= " AND DATE(check_time) >= ?";
-        $params[] = $from_date;
-        $types .= 's';
-    }
-    if ($to_date !== '') {
-        $sql .= " AND DATE(check_time) <= ?";
-        $params[] = $to_date;
-        $types .= 's';
-    }
-    if ($from_time !== '') {
-        $sql .= " AND TIME(check_time) >= ?";
-        $params[] = $from_time . (strlen($from_time) === 5 ? ':00' : '');
-        $types .= 's';
-    }
-    if ($to_time !== '') {
-        $sql .= " AND TIME(check_time) <= ?";
-        $params[] = $to_time . (strlen($to_time) === 5 ? ':00' : '');
-        $types .= 's';
-    }
-    $sql .= " ORDER BY check_time ASC LIMIT 1000";
 
-    $st = $conn->prepare($sql);
-    if ($params) $st->bind_param($types, ...$params);
-    $st->execute();
-    $res = $st->get_result();
-    while ($r = $res->fetch_assoc()) $results[] = $r;
-    $st->close();
+    // ---- 3) attendance_records → in_time / out_time ----
+    if (table_exists($conn, 'attendance_records')) {
+        $sql = "SELECT emp_no, att_date, in_time, out_time, shift_name, remark FROM attendance_records WHERE 1=1";
+        $params = []; $types = '';
+        if ($emp_no_filter !== '') {
+            $sql .= " AND emp_no = ?";
+            $params[] = $emp_no_filter; $types .= 's';
+        }
+        if ($from_date !== '') { $sql .= " AND att_date >= ?"; $params[] = $from_date; $types .= 's'; }
+        if ($to_date !== '')   { $sql .= " AND att_date <= ?"; $params[] = $to_date; $types .= 's'; }
+        $st = $conn->prepare($sql);
+        if ($params) $st->bind_param($types, ...$params);
+        $st->execute();
+        $res = $st->get_result();
+        while ($r = $res->fetch_assoc()) {
+            $eno = $r['emp_no'];
+            $ename = $names[$eno] ?? $eno;
+            $loc = $r['shift_name'] ?: ($r['remark'] ?: 'Attendance');
+            foreach ([['in_time', 'IN'], ['out_time', 'OUT']] as $col) {
+                $t = $r[$col[0]] ?? null;
+                if (empty($t) || $t === '00:00:00') continue;
+                if ($from_time && $t < (strlen($from_time)==5 ? $from_time.':00' : $from_time)) continue;
+                if ($to_time && $t > (strlen($to_time)==5 ? $to_time.':00' : $to_time)) continue;
+                $results[] = [
+                    'emp_no' => $eno,
+                    'emp_name' => $ename,
+                    'check_time' => $r['att_date'] . ' ' . $t,
+                    'location' => $loc . ' (' . $col[1] . ')',
+                    'is_uploaded' => 'True',
+                    'source' => 'records',
+                ];
+            }
+        }
+        $st->close();
+    }
+
+    // sort by check_time
+    usort($results, function ($a, $b) {
+        return strcmp($a['check_time'] ?? '', $b['check_time'] ?? '');
+    });
 }
 
 function fmt_check_time($dt) {
@@ -153,21 +231,17 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:#0
 .avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:grid;place-items:center;color:#fff;font-weight:600;font-size:12px}
 .container{max-width:1100px;margin:0 auto;padding:22px 20px 50px}
 .page-title{font-size:18px;font-weight:600;margin-bottom:20px;color:#1e293b;padding-bottom:10px;border-bottom:1px solid var(--border)}
-
 .filters{margin-bottom:20px}
 .emp-row{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .emp-row label{font-size:13px;font-weight:500;color:#334155}
 .emp-row input{height:34px;border:1px solid #cbd5e1;border-radius:6px;padding:0 12px;font-size:13px;min-width:260px;font-family:inherit}
-
 .range-row{display:flex;gap:48px;flex-wrap:wrap;margin-bottom:16px}
 .range-block label.section{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:10px}
 .range-grid{display:grid;grid-template-columns:80px 1fr;gap:8px 12px;align-items:center}
 .range-grid span{font-size:13px;color:#475569}
 .range-grid input{height:34px;border:1px solid #cbd5e1;border-radius:6px;padding:0 10px;font-size:13px;font-family:inherit}
-
-.btn-search{height:36px;padding:0 22px;background:#ea580c;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;margin-top:4px}
+.btn-search{height:36px;padding:0 22px;background:#ea580c;color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
 .btn-search:hover{background:#c2410c}
-
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px}
 table{width:100%;border-collapse:collapse;font-size:13px;min-width:700px}
 thead th{background:#3b6fd4;color:#fff;padding:12px 14px;text-align:left;font-weight:600}
@@ -175,7 +249,7 @@ tbody td{padding:10px 14px;border-bottom:1px solid #e8eef7}
 tbody tr:nth-child(odd){background:#eef4fc}
 tbody tr:nth-child(even){background:#f5f7fa}
 .empty{text-align:center;padding:28px;color:#94a3b8}
-
+.info{font-size:12px;color:#64748b;margin-bottom:10px}
 @media(max-width:700px){.search-nav,.welcome{display:none}.range-row{gap:20px}}
 </style>
 </head>
@@ -204,7 +278,6 @@ tbody tr:nth-child(even){background:#f5f7fa}
             <?php endforeach; ?>
         </datalist>
     </div>
-
     <div class="range-row">
         <div class="range-block">
             <label class="section">Date Range :</label>
@@ -225,11 +298,11 @@ tbody tr:nth-child(even){background:#f5f7fa}
             </div>
         </div>
     </div>
-
     <button type="submit" class="btn-search">search</button>
 </form>
 
 <?php if ($searched): ?>
+<p class="info">Sources: unanalyzed_attendance · manual_attendance · attendance_records — <?= count($results) ?> punch(es)</p>
 <div class="table-wrap">
 <table>
 <thead>
@@ -250,7 +323,7 @@ tbody tr:nth-child(even){background:#f5f7fa}
     <td><?= htmlspecialchars($r['emp_name'] ?? '') ?></td>
     <td><?= fmt_check_time($r['check_time'] ?? '') ?></td>
     <td><?= htmlspecialchars($r['location'] ?? '') ?></td>
-    <td><?= !empty($r['is_uploaded']) ? 'True' : 'False' ?></td>
+    <td><?= htmlspecialchars($r['is_uploaded'] ?? 'True') ?></td>
 </tr>
 <?php endforeach; endif; ?>
 </tbody>
