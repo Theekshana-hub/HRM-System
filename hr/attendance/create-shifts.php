@@ -38,6 +38,51 @@ $conn->query("CREATE TABLE IF NOT EXISTS shifts (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+// Ensure all columns exist on older shifts tables
+function ensure_shift_col($conn, $col, $def) {
+    $col = $conn->real_escape_string($col);
+    $c = @$conn->query("SHOW COLUMNS FROM shifts LIKE '$col'");
+    if ($c && $c->num_rows == 0) {
+        @$conn->query("ALTER TABLE shifts ADD COLUMN $def");
+    }
+}
+$shiftCols = [
+    'short_name' => "short_name VARCHAR(10) DEFAULT NULL",
+    'shift_type' => "shift_type VARCHAR(50) DEFAULT NULL",
+    'is_active' => "is_active TINYINT(1) DEFAULT 1",
+    'must_checkin' => "must_checkin TINYINT(1) DEFAULT 0",
+    'must_checkout' => "must_checkout TINYINT(1) DEFAULT 0",
+    'shift_category' => "shift_category VARCHAR(50) DEFAULT NULL",
+    'shift_color' => "shift_color VARCHAR(20) DEFAULT '#0000ff'",
+    'assign_break' => "assign_break VARCHAR(50) DEFAULT NULL",
+    'ot_rate' => "ot_rate VARCHAR(20) DEFAULT NULL",
+    'workday_count' => "workday_count DECIMAL(6,2) DEFAULT 1",
+    'day_pass' => "day_pass TINYINT(1) DEFAULT 0",
+    'checkin_start' => "checkin_start TIME DEFAULT NULL",
+    'checkin_end' => "checkin_end TIME DEFAULT NULL",
+    'shift_start' => "shift_start TIME DEFAULT NULL",
+    'shift_end' => "shift_end TIME DEFAULT NULL",
+    'checkout_start' => "checkout_start TIME DEFAULT NULL",
+    'checkout_end' => "checkout_end TIME DEFAULT NULL",
+    'allow_late' => "allow_late VARCHAR(20) DEFAULT '00:00:00'",
+    'allow_early' => "allow_early VARCHAR(20) DEFAULT '00:00:00'",
+];
+// Map legacy column names if present
+$legacy = @$conn->query("SHOW COLUMNS FROM shifts LIKE 'start_time'");
+if ($legacy && $legacy->num_rows > 0) {
+    ensure_shift_col($conn, 'shift_start', 'shift_start TIME DEFAULT NULL');
+    @$conn->query("UPDATE shifts SET shift_start = start_time WHERE shift_start IS NULL AND start_time IS NOT NULL");
+}
+$legacy2 = @$conn->query("SHOW COLUMNS FROM shifts LIKE 'end_time'");
+if ($legacy2 && $legacy2->num_rows > 0) {
+    ensure_shift_col($conn, 'shift_end', 'shift_end TIME DEFAULT NULL');
+    @$conn->query("UPDATE shifts SET shift_end = end_time WHERE shift_end IS NULL AND end_time IS NOT NULL");
+}
+foreach ($shiftCols as $col => $def) {
+    ensure_shift_col($conn, $col, $def);
+}
+
+
 // Seed sample shifts if empty
 $cnt = $conn->query("SELECT COUNT(*) AS c FROM shifts");
 $c = $cnt ? (int)$cnt->fetch_assoc()['c'] : 0;
@@ -394,16 +439,16 @@ tbody tr:nth-child(even){background:#f5f7fa}
 <?php else: foreach ($rows as $r): ?>
 <tr>
 <td><?= (int)$r['id'] ?></td>
-<td><?= htmlspecialchars($r['shift_name']) ?></td>
-<td><?= fmt_t($r['checkin_start']) ?></td>
-<td><?= fmt_t($r['shift_start']) ?></td>
-<td><?= fmt_t($r['checkin_end']) ?></td>
-<td><?= fmt_t($r['checkout_start']) ?></td>
-<td><?= fmt_t($r['shift_end']) ?></td>
-<td><?= fmt_t($r['checkout_end']) ?></td>
+<td><?= htmlspecialchars($r['shift_name'] ?? '') ?></td>
+<td><?= fmt_t($r['checkin_start'] ?? ($r['start_time'] ?? null)) ?></td>
+<td><?= fmt_t($r['shift_start'] ?? ($r['start_time'] ?? null)) ?></td>
+<td><?= fmt_t($r['checkin_end'] ?? null) ?></td>
+<td><?= fmt_t($r['checkout_start'] ?? null) ?></td>
+<td><?= fmt_t($r['shift_end'] ?? ($r['end_time'] ?? null)) ?></td>
+<td><?= fmt_t($r['checkout_end'] ?? null) ?></td>
 <td><?= !empty($r['is_active'])?'Yes':'No' ?></td>
-<td><span class="color-box" style="background:<?= htmlspecialchars($r['shift_color']?:'#ccc') ?>"></span></td>
-<td><?= htmlspecialchars($r['short_name']??'') ?></td>
+<td><span class="color-box" style="background:<?= htmlspecialchars(($r['shift_color'] ?? '') ?: '#ccc') ?>"></span></td>
+<td><?= htmlspecialchars($r['short_name'] ?? '') ?></td>
 <td>
 <a class="btn-del" href="?delete=<?= (int)$r['id'] ?>" onclick="return confirm('Delete?')">Delete</a>
 <a class="btn-edit" href="?edit=<?= (int)$r['id'] ?>">Edit</a>
