@@ -110,7 +110,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
             <div class="item-icon"><i class="fas fa-chart-bar"></i></div>
             <div class="item-text">Analyze Employee Attendance Single</div>
         </a>
-        <a href="../salary/attendance-summary.php" class="item-card">
+        <a href="attendance-summary.php" class="item-card">
             <div class="item-icon teal"><i class="fas fa-file-lines"></i></div>
             <div class="item-text">Attendance Summary</div>
         </a>
