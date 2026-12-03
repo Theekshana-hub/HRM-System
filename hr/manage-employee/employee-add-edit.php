@@ -51,11 +51,28 @@ if ($row['c'] == 0) {
     $conn->query("INSERT INTO employees (emp_no, gender, title, initials, first_name, middle_name, last_name, name_with_initials, full_name, office_use_name, language, marital_status, nationality, race, religion, nic, blood_group, company_name, is_active_employee, salary_process, basic_salary, country, office_email, designation, job_level, join_date) VALUES ('91', 'Male', 'Mr', 'H M T N', 'Theekshana', 'Nipun', 'Jayawardhana', 'H M T N Jayawardhana', 'H M Theekshana Nipun Jayawardhana', 'Theekshana Jayawardhana', 'Sinhala', 'Single', 'Sri Lankan', 'Sinhalese', 'Buddhist', '199912345678', 'O+', 'Sipway Campus', 1, 1, 75000.00, 'Sri Lanka', 'theekshana@sipway.lk', 'Software Developer', 'Executive', '2023-01-15')");
 }
 
+// ---------- AJAX search (early exit) ----------
+if (isset($_GET['ajax_search'])) {
+    header('Content-Type: application/json');
+    $q = $conn->real_escape_string(trim($_GET['ajax_search']));
+    $res = $conn->query("SELECT id, emp_no, full_name, name_with_initials FROM employees WHERE emp_no LIKE '%$q%' OR full_name LIKE '%$q%' OR name_with_initials LIKE '%$q%' LIMIT 10");
+    $list = [];
+    while ($r = $res->fetch_assoc()) {
+        $list[] = [
+            'id' => $r['id'],
+            'label' => $r['emp_no'] . ' | ' . ($r['full_name'] ?: $r['name_with_initials'])
+        ];
+    }
+    echo json_encode($list);
+    exit;
+}
+
 $message = '';
 $msgType = '';
 $emp = [];
 
-if (isset($_GET['search']) && !empty(trim($_GET['q']))) {
+// ---------- Search ----------
+if (isset($_GET['search']) && !empty(trim($_GET['q'] ?? ''))) {
     $q = $conn->real_escape_string(trim($_GET['q']));
     $res = $conn->query("SELECT * FROM employees WHERE emp_no LIKE '%$q%' OR full_name LIKE '%$q%' OR name_with_initials LIKE '%$q%' OR nic LIKE '%$q%' LIMIT 1");
     if ($res && $res->num_rows > 0) {
@@ -68,12 +85,14 @@ if (isset($_GET['search']) && !empty(trim($_GET['q']))) {
     }
 }
 
+// ---------- Load by ID ----------
 if (isset($_GET['id']) && is_numeric($_GET['id'])) {
     $id = (int)$_GET['id'];
     $res = $conn->query("SELECT * FROM employees WHERE id = $id");
     if ($res && $res->num_rows > 0) $emp = $res->fetch_assoc();
 }
 
+// ---------- Save ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save') {
     $fields = [
         'emp_no','gender','title','initials','denoted_by_initial','first_name','middle_name','last_name',
@@ -99,84 +118,142 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         if ($data[$f] === '') $data[$f] = null;
     }
 
-    $data['is_active_employee'] = isset($_POST['is_active_employee']) ? 1 : 0;
-    $data['salary_process'] = isset($_POST['salary_process']) ? 1 : 0;
-    $data['is_tax_payee'] = isset($_POST['is_tax_payee']) ? 1 : 0;
-    $data['is_permanent'] = isset($_POST['is_permanent']) ? 1 : 0;
-    $data['check_by_timezone'] = isset($_POST['check_by_timezone']) ? 1 : 0;
+    $data['is_active_employee']     = isset($_POST['is_active_employee']) ? 1 : 0;
+    $data['salary_process']         = isset($_POST['salary_process']) ? 1 : 0;
+    $data['is_tax_payee']           = isset($_POST['is_tax_payee']) ? 1 : 0;
+    $data['is_permanent']           = isset($_POST['is_permanent']) ? 1 : 0;
+    $data['check_by_timezone']      = isset($_POST['check_by_timezone']) ? 1 : 0;
     $data['allow_temporary_shifts'] = isset($_POST['allow_temporary_shifts']) ? 1 : 0;
-    $data['checkin_is_must'] = isset($_POST['checkin_is_must']) ? 1 : 0;
+    $data['checkin_is_must']        = isset($_POST['checkin_is_must']) ? 1 : 0;
     $data['allow_flexy_attendance'] = isset($_POST['allow_flexy_attendance']) ? 1 : 0;
-    $data['checkout_is_must'] = isset($_POST['checkout_is_must']) ? 1 : 0;
-    $data['ot_applicable'] = isset($_POST['ot_applicable']) ? 1 : 0;
+    $data['checkout_is_must']       = isset($_POST['checkout_is_must']) ? 1 : 0;
+    $data['ot_applicable']          = isset($_POST['ot_applicable']) ? 1 : 0;
 
     if (empty($data['full_name']) && $data['first_name']) {
         $data['full_name'] = trim(($data['first_name'] ?? '') . ' ' . ($data['middle_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
     }
 
+    // ---------- Photo upload ----------
+    if (isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
+        $ext = strtolower(pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION));
+        $allowed = ['jpg','jpeg','png','gif','webp'];
+        if (in_array($ext, $allowed) && $_FILES['photo']['size'] <= 3 * 1024 * 1024 && @getimagesize($_FILES['photo']['tmp_name'])) {
+            $dir = __DIR__ . '/../../uploads/employees/';
+            if (!is_dir($dir)) @mkdir($dir, 0777, true);
+            $fname = 'emp_' . preg_replace('/[^A-Za-z0-9_-]/', '', (string)$data['emp_no']) . '_' . time() . '.' . $ext;
+            if (move_uploaded_file($_FILES['photo']['tmp_name'], $dir . $fname)) {
+                $data['photo'] = $fname;
+            }
+        }
+    }
+
     $emp_id = isset($_POST['emp_id']) ? (int)$_POST['emp_id'] : 0;
 
     if ($emp_id > 0) {
-        $sets = [];
-        foreach ($data as $k => $v) {
-            if ($v === null) $sets[] = "`$k`=NULL";
-            else $sets[] = "`$k`='" . $conn->real_escape_string($v) . "'";
-        }
-        $sql = "UPDATE employees SET " . implode(',', $sets) . " WHERE id=$emp_id";
-        if ($conn->query($sql)) {
-            $message = "Employee updated successfully!";
-            $msgType = 'success';
-            $res = $conn->query("SELECT * FROM employees WHERE id=$emp_id");
-            $emp = $res->fetch_assoc();
-        } else {
-            $message = "Update failed: " . $conn->error;
-            $msgType = 'error';
-        }
-    } else {
+        // ----- UPDATE -----
         if (empty($data['emp_no'])) {
             $message = "Emp No is required!";
             $msgType = 'error';
+            $emp = $data;
+            $emp['id'] = $emp_id;
         } else {
-            $cols = array_keys($data);
-            $vals = [];
-            foreach ($data as $v) {
-                $vals[] = $v === null ? "NULL" : "'" . $conn->real_escape_string($v) . "'";
-            }
-            $sql = "INSERT INTO employees (`" . implode('`,`', $cols) . "`) VALUES (" . implode(',', $vals) . ")";
-            if ($conn->query($sql)) {
-                $newId = $conn->insert_id;
-                $message = "Employee saved successfully! Emp No: " . htmlspecialchars($data['emp_no']);
-                $msgType = 'success';
-                $res = $conn->query("SELECT * FROM employees WHERE id=$newId");
-                $emp = $res->fetch_assoc();
-            } else {
-                $message = "Save failed: " . $conn->error;
+            // duplicate check (exclude current record)
+            $stmt = $conn->prepare("SELECT id FROM employees WHERE emp_no = ? AND id <> ? LIMIT 1");
+            $stmt->bind_param("si", $data['emp_no'], $emp_id);
+            $stmt->execute();
+            $dup = $stmt->get_result();
+            $stmt->close();
+
+            if ($dup && $dup->num_rows > 0) {
+                $message = "Emp No '" . htmlspecialchars($data['emp_no']) . "' already exists for another employee! Use a different Emp No.";
                 $msgType = 'error';
+                $emp = $data;
+                $emp['id'] = $emp_id;
+            } else {
+                $sets = [];
+                foreach ($data as $k => $v) {
+                    if ($v === null) $sets[] = "`$k`=NULL";
+                    else $sets[] = "`$k`='" . $conn->real_escape_string((string)$v) . "'";
+                }
+                $sql = "UPDATE employees SET " . implode(',', $sets) . " WHERE id=$emp_id";
+                try {
+                    if ($conn->query($sql)) {
+                        $message = "Employee updated successfully!";
+                        $msgType = 'success';
+                        $res = $conn->query("SELECT * FROM employees WHERE id=$emp_id");
+                        $emp = $res->fetch_assoc();
+                    }
+                } catch (mysqli_sql_exception $e) {
+                    $message = "Update failed: " . htmlspecialchars($e->getMessage());
+                    $msgType = 'error';
+                    $emp = $data;
+                    $emp['id'] = $emp_id;
+                }
+            }
+        }
+    } else {
+        // ----- INSERT -----
+        if (empty($data['emp_no'])) {
+            $message = "Emp No is required!";
+            $msgType = 'error';
+            $emp = $data;
+        } else {
+            $stmt = $conn->prepare("SELECT id FROM employees WHERE emp_no = ? LIMIT 1");
+            $stmt->bind_param("s", $data['emp_no']);
+            $stmt->execute();
+            $dup = $stmt->get_result();
+            $stmt->close();
+
+            if ($dup && $dup->num_rows > 0) {
+                $message = "Emp No '" . htmlspecialchars($data['emp_no']) . "' already exists! Use a different Emp No, or search for it to edit.";
+                $msgType = 'error';
+                $emp = $data; // keep typed data in the form
+            } else {
+                $cols = array_keys($data);
+                $vals = [];
+                foreach ($data as $v) {
+                    $vals[] = $v === null ? "NULL" : "'" . $conn->real_escape_string((string)$v) . "'";
+                }
+                $sql = "INSERT INTO employees (`" . implode('`,`', $cols) . "`) VALUES (" . implode(',', $vals) . ")";
+                try {
+                    if ($conn->query($sql)) {
+                        $newId = $conn->insert_id;
+                        $message = "Employee saved successfully! Emp No: " . htmlspecialchars($data['emp_no']);
+                        $msgType = 'success';
+                        $res = $conn->query("SELECT * FROM employees WHERE id=$newId");
+                        $emp = $res->fetch_assoc();
+                    }
+                } catch (mysqli_sql_exception $e) {
+                    $message = "Save failed: " . htmlspecialchars($e->getMessage());
+                    $msgType = 'error';
+                    $emp = $data;
+                }
             }
         }
     }
 }
 
-if (isset($_GET['ajax_search'])) {
-    header('Content-Type: application/json');
-    $q = $conn->real_escape_string(trim($_GET['ajax_search']));
-    $res = $conn->query("SELECT id, emp_no, full_name, name_with_initials FROM employees WHERE emp_no LIKE '%$q%' OR full_name LIKE '%$q%' OR name_with_initials LIKE '%$q%' LIMIT 10");
-    $list = [];
-    while ($r = $res->fetch_assoc()) {
-        $list[] = [
-            'id' => $r['id'],
-            'label' => $r['emp_no'] . ' | ' . ($r['full_name'] ?: $r['name_with_initials'])
-        ];
-    }
-    echo json_encode($list);
-    exit;
+// ---------- Next Emp No for new form ----------
+$nextEmpNo = '';
+if (empty($emp)) {
+    $r = $conn->query("SELECT MAX(CAST(emp_no AS UNSIGNED)) AS m FROM employees");
+    $mr = $r->fetch_assoc();
+    $nextEmpNo = (string)((int)($mr['m'] ?? 0) + 1);
 }
+$isNew = empty($emp);
 
+// ---------- Helpers ----------
 function v($emp, $key, $default = '') {
-    return isset($emp[$key]) && $emp[$key] !== null ? htmlspecialchars($emp[$key]) : $default;
+    return isset($emp[$key]) && $emp[$key] !== null ? htmlspecialchars((string)$emp[$key]) : $default;
 }
-function checked($emp, $key) {
-    return (isset($emp[$key]) && $emp[$key]) ? 'checked' : '';
+function isOn($emp, $key, $default = 0) {
+    if (!isset($emp[$key]) || $emp[$key] === null) return (bool)$default;
+    return (bool)$emp[$key];
+}
+function toggle($emp, $key, $default = 0) {
+    $on = isOn($emp, $key, $default);
+    echo '<div class="toggle-row"><div class="toggle ' . ($on ? 'on' : '') . '" onclick="this.classList.toggle(\'on\'); this.querySelector(\'input\').checked=this.classList.contains(\'on\')">'
+       . '<input type="checkbox" name="' . $key . '" ' . ($on ? 'checked' : '') . '></div></div>';
 }
 ?>
 <!DOCTYPE html>
@@ -205,7 +282,6 @@ function checked($emp, $key) {
     min-height: 100vh;
   }
 
-  /* Navbar */
   .navbar {
     background: rgba(15, 23, 42, 0.95);
     backdrop-filter: blur(16px);
@@ -263,7 +339,6 @@ function checked($emp, $key) {
   }
   .nav-right strong { color: white; }
 
-  /* Main */
   .main {
     padding: 28px 32px 50px;
     max-width: 1100px;
@@ -278,7 +353,6 @@ function checked($emp, $key) {
     letter-spacing: -0.3px;
   }
 
-  /* Toolbar */
   .toolbar {
     display: flex;
     align-items: center;
@@ -371,7 +445,6 @@ function checked($emp, $key) {
   }
   .btn-new:hover { transform: translateY(-2px); }
 
-  /* Photo */
   .photo-box {
     background: white;
     border: 1px solid var(--border);
@@ -396,7 +469,6 @@ function checked($emp, $key) {
   .photo-preview svg { width: 56px; height: 56px; fill: #94a3b8; }
   .photo-preview img { width: 100%; height: 100%; object-fit: cover; }
 
-  /* Alerts */
   .alert {
     padding: 14px 18px;
     border-radius: 12px;
@@ -415,7 +487,6 @@ function checked($emp, $key) {
     border: 1px solid #fca5a5;
   }
 
-  /* Accordion */
   .accordion { margin-bottom: 12px; }
 
   .acc-header {
@@ -517,7 +588,6 @@ function checked($emp, $key) {
     resize: vertical;
   }
 
-  /* Toggle */
   .toggle-row {
     display: flex;
     align-items: center;
@@ -625,7 +695,11 @@ function checked($emp, $key) {
 
     <div class="photo-box">
       <div class="photo-preview" id="photoPreview">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+        <?php if (!empty($emp['photo'])): ?>
+          <img src="../../uploads/employees/<?= v($emp,'photo') ?>" alt="Photo">
+        <?php else: ?>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
+        <?php endif; ?>
       </div>
       <div>
         <input type="file" name="photo" accept="image/*" onchange="previewPhoto(this)">
@@ -642,7 +716,7 @@ function checked($emp, $key) {
         <div class="form-grid">
           <div class="form-group">
             <label>Emp No <span class="req">*</span></label>
-            <input type="text" name="emp_no" class="required-field" value="<?= v($emp,'emp_no') ?>" required>
+            <input type="text" name="emp_no" class="required-field" value="<?= v($emp,'emp_no', $nextEmpNo) ?>" required>
           </div>
           <div class="form-group">
             <label>Gender <span class="req">*</span></label>
@@ -816,7 +890,7 @@ function checked($emp, $key) {
             <label>Job Source <span class="req">*</span></label>
             <select name="job_source" class="required-field">
               <?php foreach(['Interviews','Referral','Walk-in','Online','Other'] as $j): ?>
-              <option value="<?= $j ?>" <?= v($emp,'job_source',$j)===$j?'selected':'' ?>><?= $j ?></option>
+              <option value="<?= $j ?>" <?= v($emp,'job_source','Interviews')===$j?'selected':'' ?>><?= $j ?></option>
               <?php endforeach; ?>
             </select>
           </div>
@@ -852,19 +926,11 @@ function checked($emp, $key) {
           </div>
           <div class="form-group">
             <label>Is Active Employee <span class="req">*</span></label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'is_active_employee')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="is_active_employee" <?= checked($emp,'is_active_employee') ?: 'checked' ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'is_active_employee', 1); ?>
           </div>
           <div class="form-group">
             <label>Salary Process <span class="req">*</span></label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'salary_process')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="salary_process" <?= checked($emp,'salary_process') ?: 'checked' ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'salary_process', 1); ?>
           </div>
           <div class="form-group">
             <label>Department Name <span class="req">*</span></label>
@@ -925,7 +991,7 @@ function checked($emp, $key) {
             <label>Statute Name <span class="req">*</span></label>
             <select name="statute_name" class="required-field">
               <?php foreach(['Shop & Office','Wages Board','Other'] as $s): ?>
-              <option value="<?= $s ?>" <?= v($emp,'statute_name','Shop & Office')===$s?'selected':'' ?>><?= $s ?></option>
+              <option value="<?= htmlspecialchars($s) ?>" <?= v($emp,'statute_name','Shop &amp; Office')===htmlspecialchars($s)?'selected':'' ?>><?= htmlspecialchars($s) ?></option>
               <?php endforeach; ?>
             </select>
           </div>
@@ -940,11 +1006,7 @@ function checked($emp, $key) {
           </div>
           <div class="form-group">
             <label>Is Tax Payee <span class="req">*</span></label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'is_tax_payee')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="is_tax_payee" <?= checked($emp,'is_tax_payee') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'is_tax_payee', 0); ?>
           </div>
           <div class="form-group">
             <label>Next Salary Increment Date</label>
@@ -999,7 +1061,7 @@ function checked($emp, $key) {
             <label>Country <span class="req">*</span></label>
             <select name="country" class="required-field">
               <option value="Sri Lanka" <?= v($emp,'country','Sri Lanka')==='Sri Lanka'?'selected':'' ?>>Sri Lanka</option>
-              <option value="Other">Other</option>
+              <option value="Other" <?= v($emp,'country')==='Other'?'selected':'' ?>>Other</option>
             </select>
           </div>
           <div class="form-group">
@@ -1010,7 +1072,7 @@ function checked($emp, $key) {
             <label>District <span class="req">*</span></label>
             <select name="district" class="required-field">
               <option value="">-select-</option>
-              <?php foreach(['Colombo','Gampaha','Kalutara','Kandy','Galle','Matara','Kurunegala','Anuradhapura','Jaffna','Other'] as $d): ?>
+              <?php foreach(['Colombo','Gampaha','Kalutara','Kandy','Galle','Matara','Kurunegala','Anuradhapura','Jaffna','Kilinochchi','Other'] as $d): ?>
               <option value="<?= $d ?>" <?= v($emp,'district')===$d?'selected':'' ?>><?= $d ?></option>
               <?php endforeach; ?>
             </select>
@@ -1188,9 +1250,7 @@ function checked($emp, $key) {
           </div>
           <div class="form-group">
             <label>Is Permanent</label>
-            <div class="toggle-row">
-              <input type="checkbox" name="is_permanent" <?= checked($emp,'is_permanent') ?>>
-            </div>
+            <?php toggle($emp, 'is_permanent', 0); ?>
           </div>
           <div class="form-group full">
             <label>Employee Work Schedule</label>
@@ -1220,51 +1280,27 @@ function checked($emp, $key) {
         <div class="form-grid" style="margin-top:18px;">
           <div class="form-group">
             <label>Check By TimeZone</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'check_by_timezone')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="check_by_timezone" <?= checked($emp,'check_by_timezone') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'check_by_timezone', 0); ?>
           </div>
           <div class="form-group">
             <label>Allow Temporary Shifts</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'allow_temporary_shifts')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="allow_temporary_shifts" <?= checked($emp,'allow_temporary_shifts') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'allow_temporary_shifts', 0); ?>
           </div>
           <div class="form-group">
             <label>CheckIn Is Must</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'checkin_is_must')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="checkin_is_must" <?= checked($emp,'checkin_is_must') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'checkin_is_must', 0); ?>
           </div>
           <div class="form-group">
             <label>Allow Flexy Attendance</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'allow_flexy_attendance')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="allow_flexy_attendance" <?= checked($emp,'allow_flexy_attendance') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'allow_flexy_attendance', 0); ?>
           </div>
           <div class="form-group">
             <label>CheckOut Is Must</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'checkout_is_must')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="checkout_is_must" <?= checked($emp,'checkout_is_must') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'checkout_is_must', 0); ?>
           </div>
           <div class="form-group">
             <label>OT Applicable</label>
-            <div class="toggle-row">
-              <div class="toggle <?= checked($emp,'ot_applicable')?'on':'' ?>" onclick="this.classList.toggle('on'); this.querySelector('input').checked=this.classList.contains('on')">
-                <input type="checkbox" name="ot_applicable" <?= checked($emp,'ot_applicable') ?>>
-              </div>
-            </div>
+            <?php toggle($emp, 'ot_applicable', 0); ?>
           </div>
         </div>
       </div>

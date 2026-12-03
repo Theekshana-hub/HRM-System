@@ -26,9 +26,7 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
 .nav-right{display:flex;align-items:center;gap:10px;margin-left:auto}
 .welcome{color:#94a3b8;font-size:12.5px}.welcome strong{color:#f1f5f9;font-weight:500}
 .avatar{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:grid;place-items:center;color:#fff;font-weight:600;font-size:12px}
-
 .container{max-width:980px;margin:0 auto;padding:28px 22px 60px}
-
 .section{margin-bottom:22px}
 .section-pill{
     display:inline-block;background:#b8e0d8;color:#1e4d45;font-size:12px;font-weight:600;
@@ -37,7 +35,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
 .items-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:800px){.items-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.items-grid{grid-template-columns:1fr}.search-nav,.welcome{display:none}}
-
 .item-card{
     display:flex;align-items:center;gap:14px;background:var(--card-bg);
     border:1px solid var(--border);border-radius:12px;padding:14px 16px;
@@ -61,7 +58,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
 .item-icon.indigo{background:#e0e7ff;color:#4f46e5}
 .item-text{font-size:13.5px;font-weight:500;color:#1e40af;line-height:1.35}
 .item-text small{display:block;font-size:11.5px;font-weight:400;color:var(--muted);margin-top:2px}
-
 .section-only-pill{margin-bottom:10px}
 </style>
 </head>
@@ -79,7 +75,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
 
 <main class="container">
 
-<!-- Attendance Reports -->
 <div class="section">
     <div class="section-pill">Attendance Reports</div>
     <div class="items-grid">
@@ -102,7 +97,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Attendance Processing & Summary -->
 <div class="section">
     <div class="section-pill">Attendance Processing &amp; Summery</div>
     <div class="items-grid">
@@ -110,14 +104,13 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
             <div class="item-icon"><i class="fas fa-chart-bar"></i></div>
             <div class="item-text">Analyze Employee Attendance Single</div>
         </a>
-        <a href="attendance-summary.php" class="item-card">
+        <a href="../salary/attendance-summary.php" class="item-card">
             <div class="item-icon teal"><i class="fas fa-file-lines"></i></div>
             <div class="item-text">Attendance Summary</div>
         </a>
     </div>
 </div>
 
-<!-- Holiday Management -->
 <div class="section">
     <div class="section-pill">Holiday Management</div>
     <div class="items-grid">
@@ -132,7 +125,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Group Creation -->
 <div class="section">
     <div class="section-pill">Group Creation</div>
     <div class="items-grid">
@@ -147,7 +139,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Define Calendar (standalone) -->
 <div class="section">
     <div class="items-grid">
         <a href="define-calendar.php" class="item-card">
@@ -157,7 +148,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Shift & Work Pattern Setup -->
 <div class="section">
     <div class="section-pill">Shift &amp; Work Pattern Setup</div>
     <div class="items-grid">
@@ -176,11 +166,10 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Work Pattern & Shift Assignment -->
 <div class="section">
     <div class="section-pill">Work Pattern &amp; Shift Assignment</div>
     <div class="items-grid">
-        <a href="assign-to-shift.php" class="item-card">
+        <a href="assign-to-shifts.php" class="item-card">
             <div class="item-icon"><i class="fas fa-user-clock"></i></div>
             <div class="item-text">Assign To Shift</div>
         </a>
@@ -188,19 +177,17 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
             <div class="item-icon teal"><i class="fas fa-calendar-alt"></i></div>
             <div class="item-text">Roster Creation</div>
         </a>
-        <a href="assign-roster-by-day.php" class="item-card">
+        <a href="assign-to-roster-by-day.php" class="item-card">
             <div class="item-icon cyan"><i class="fas fa-calendar-week"></i></div>
             <div class="item-text">Roster Assign By Day</div>
         </a>
     </div>
 </div>
 
-<!-- Advanced Roster Management (label only in screenshot) -->
 <div class="section">
     <div class="section-pill section-only-pill">Advanced Roster Management</div>
 </div>
 
-<!-- Attendance Edit and Manual Attendance Management -->
 <div class="section">
     <div class="section-pill">Attendance Edit and Manual Attendance Management</div>
     <div class="items-grid">
@@ -216,15 +203,17 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
             <div class="item-icon red"><i class="fas fa-file-excel"></i></div>
             <div class="item-text">Manual Attendance Cancel</div>
         </a>
+        <a href="manual-attendance-approve.php" class="item-card">
+            <div class="item-icon green"><i class="fas fa-check-double"></i></div>
+            <div class="item-text">Manual Attendance Approve</div>
+        </a>
     </div>
 </div>
 
-<!-- Override (label only) -->
 <div class="section">
     <div class="section-pill section-only-pill">Override Attendance and recall override</div>
 </div>
 
-<!-- Leave Management -->
 <div class="section">
     <div class="section-pill">Leave Management</div>
     <div class="items-grid">
@@ -243,7 +232,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- OverTime (OT) Management -->
 <div class="section">
     <div class="section-pill">OverTime (OT) Management</div>
     <div class="items-grid">
@@ -258,7 +246,6 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--page-bg);color:va
     </div>
 </div>
 
-<!-- Extra section labels from screenshot -->
 <div class="section">
     <div class="section-pill section-only-pill">TimeSheet Process</div>
 </div>
